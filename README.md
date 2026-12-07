@@ -197,11 +197,14 @@ Se implementó el tablero ejecutivo **`Unificado-BancoCordillera`**, compuesto p
 
 Se diseñaron **3 dashboards especializados en Grafana** con al menos 3 paneles de distinto tipo cada uno, unidades explícitas y semaforización basada en los SLO:
 
-| Dashboard | Audiencia y Enfoque | Paneles y Semaforización | Evidencia Dinámica (Video / GIF) |
+Se diseñaron **3 dashboards especializados en Grafana** (más el tablero unificado en AWS CloudWatch), cada uno con al menos 3 paneles heterogéneos, unidades explícitas y semaforización dinámica frente al incidente simulado:
+
+| Dashboard | Audiencia y Enfoque | Paneles y Semaforización Observada en Ejecución | Evidencia Dinámica |
 | :--- | :--- | :--- | :--- |
-| **1. Infraestructura** | Ingeniería SRE (técnico) | Uso de CPU (`%`), Memoria RAM (`mem_used_percent`, `%`), Descriptores de Archivo abiertos (`FDs`, conteo) y Latencia P95 (`s`) con umbrales en verde (`< 0,5 s`), amarillo (`0,5–1,0 s`) y rojo (`> 1,0 s`). | [Ver evidencias en `evidencias/dashboards/`](evidencias/dashboards/) |
-| **2. Negocio y Alertas SLO** | Gerencia de Operaciones y SRE | Disponibilidad porcentual en tiempo real (rojo `< 99%`), tasa de error HTTP `5xx` (`%`), transacciones TEF por estado y regla de alerta `Alerta-SLO-5xx-Banco` pasando a `Firing`. | [Ver evidencias en `evidencias/dashboards/`](evidencias/dashboards/) |
-| **3. Costos y Pérdidas (FinOps)** | Dirección Ejecutiva y Finanzas | Gasto acumulado por ambiente (`Produccion` vs. `Desarrollo`, `USD`), desglose horario por servicio (`RDS`, `EC2`, `Lambda`, `APIGateway`), mermas TEF proyectadas y comparación frente al costo de observabilidad. | [Ver evidencias en `evidencias/dashboards/`](evidencias/dashboards/) |
+| **1. Infraestructura** | Ingeniería SRE (técnico) | **4 paneles:** Latencia P95 por endpoint (`2,70 s` y `2,55 s` en rojo al superar `1,0 s`), Descriptores de archivo (`474` en verde), Memoria RAM EC2 (`24,2 %`) y CPU del proceso subiendo sobre `70 %`. | [Ver video Infraestructura](evidencias/dashboards/infraestructura.mp4) |
+| **2. Negocio y Alertas SLO** | Gerencia de Operaciones y SRE | **3 paneles + Alerta:** Disponibilidad TEF cayendo en rojo (`80,6 %` $\rightarrow$ `78,8 %`), Tasa de error HTTP 5xx subiendo en rojo (`3,81 %` $\rightarrow$ `4,86 %`, sobre el límite `1 %`), transacciones por estado y regla `Alerta-SLO-5xx-Banco` en estado **`Firing`**. | [Ver video Negocio](evidencias/dashboards/negocio.mp4) / [Ver Alerta Firing](evidencias/dashboards/alerta_grafana.mp4) |
+| **3. Costos y Pérdidas (FinOps)** | Dirección Ejecutiva y Finanzas | **3 paneles:** Mermas TEF (`USD 90.440 / incidente`), Costo acumulado 13d por servicio en Producción (`RDS` líder seguido por `EC2`) y comparativa Producción vs. Desarrollo. *(Nota: el video registra una corrida previa del inyector con escala ~100x mayor a la captura `Resumen_inyector.png`, manteniendo la misma proporción por servicio).* | [Ver video Costos y Pérdidas](evidencias/dashboards/costos.mp4) |
+| **4. Unificado CloudWatch** | Auditoría Centralizada AWS | **4 widgets:** Logs Insights (`/sre-lab/transacciones` con errores `500/502/503`), métrica `EventosIncidente`, `SRELab/BusinessAPI` y estado de alarma. | [Ver video CloudWatch](evidencias/dashboards/unificado_cw.mp4) |
 
 ---
 
