@@ -1,0 +1,33 @@
+# docker-compose.yml · EFT Banco Cordillera (ADY1103)
+# network_mode: host hace que Prometheus y Grafana usen la red de la instancia EC2.
+# Así Prometheus alcanza el simulador en localhost:8000 y Grafana alcanza Prometheus en localhost:9090.
+# Por eso no se usa la sección "ports".
+
+services: # Bloque raíz que define los servicios que se ejecutarán en contenedores Docker.
+  prometheus: # Servicio encargado de recolectar y almacenar series de tiempo (métricas) 
+    image: prom/prometheus:v2.45.0 # Imagen oficial de Prometheus fijada en v2.45.0 para garantizar compatibilidad con promtool y estabilidad.
+    container_name: prometheus # Nombre del contenedor para facilitar su identificación y gestión con Docker logs/inspect
+    network_mode: host # Comparte la red del host EC2 para alcanzar localhost:8000 sin mapeo de puertos Docker.
+    command: # Argumentos de arranque que sobreescriben la configuración predeterminada de Prometheus.
+      - --config.file=/etc/prometheus/prometheus.yml # Indica la ruta interna desde donde Prometheus leerá sus targets y tiempos.
+      - --storage.tsdb.path=/prometheus # Define el directorio interno donde la base de datos TSDB guarda los bloques de métricas.
+      # Rotación de datos: Prometheus borra datos con más de 15 días.
+      - --storage.tsdb.retention.time=15d # Política de rotación: conserva 15 días de historial y descartar lo anterior. 
+    volumes: # Montajes persistentes entre el servidor Ubuntu y el contenedor.
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro # Monta el archivo de configuración local en modo solo lectura (ro) para evitar modificaciones desde el contenedor.
+      - prometheus_data:/prometheus # Vincula el volumen nombrado prometheus_data para no perder métricas al reiniciar el contenedor.
+    restart: unless-stopped # Reinicia el contenedor automáticamente ante fallos o reinicios de la EC2, excepto que se detenga manualmente.
+
+  grafana: # Servicio de visualización de métricas que se conecta a Prometheus para crear dashboards.
+    image: grafana/grafana:10.0.3 # Imagen oficial de Grafana fijada en v10.0.3 para garantizar compatibilidad con dashboards y consultas PromQL.
+    container_name: grafana # Nombre fijo del contenedor de visualización
+    network_mode: host # Comparte la red de la instancia EC2 exponiendo el puerto 3000 directamente y  conectgando  a Prometheus en localhost 9090.
+    depends_on: # Define el orden de arranque entre servicios dentro de Compose.
+      - prometheus # Asegura que Prometheus esté activo antes de iniciar Grafana, evitando errores de conexión al arrancar.
+    volumes: # Montajes persistentes para mantener la configuración y dashboards de Grafana.
+      - grafana_data:/var/lib/grafana # Persiste usuarios, contraseñas, datasources y dashboards en disco ante reinicios del contenedor.
+    restart: unless-stopped # Mantiene Grafana activo ante fallos o reinicios de la EC2, excepto que se detenga manualmente.
+
+volumes: # Declaración de volúmenes gestionados por Docker para persistencia de datos de los contenedores.
+  prometheus_data: # Volumen persistente para la base de datos de series temporales de Prometheus, asegurando que las métricas recolectadas no se pierdan al reiniciar el contenedor.
+  grafana_data: # Volumen persistente para la base de datos interna (SQLite) y configuración de Grafana.

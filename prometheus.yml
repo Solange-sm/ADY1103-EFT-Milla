@@ -1,0 +1,20 @@
+# prometheus.yml · EFT Banco Cordillera (ADY1103)
+# Configuración base. Cada job indica de dónde Prometheus recolecta métricas.
+# Puedes añadir comentarios y jobs, pero mantén la indentación de dos espacios.
+
+global: # Parámetros globales que afectan a todos los jobs de Prometheus.
+  scrape_interval: 15s       # Cada cuánto se recolectan las métricas
+  evaluation_interval: 15s   # Cada cuánto se evalúan las reglas
+
+scrape_configs: # Lista de objetivos de recolección.
+  
+  - job_name: "prometheus" # Prometheus se monitorea a sí mismo.
+    static_configs: # Destinos estáticos del job. Aquí se define la URL de Prometheus para que se auto-monitoree.
+      - targets: ["localhost:9090"] # Puerto interno de Prometheus en el contenedor, accesible desde la red del host.
+
+  # Simulador de incidente de la EFT (simulador_incidente_eft.py), que actúa como exporter propio.
+  # Debe estar corriendo para que aparezca en UP. Las métricas de la instancia EC2 van por CloudWatch.
+  - job_name: "simulador_negocio"
+    metrics_path: /metrics # Ruta donde expone métricas.
+    static_configs: # Destinos estáticos del simulador.
+      - targets: ["localhost:8000"] # Puerto local del simulador en la instancia EC2, accesible desde Prometheus gracias a network_mode: host.
