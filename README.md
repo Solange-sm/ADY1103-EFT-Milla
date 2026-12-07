@@ -16,41 +16,46 @@
 ---
 
 ## 1. Introducción
-**Banco Cordillera** es una entidad financiera dedicada a la banca digital y al procesamiento ininterrumpido de transferencias electrónicas de fondos. Al operar en un sector que exige mantener la disponibilidad del servicio, reducir los tiempos de respuesta en cada una de las transacciones y contar con un registro detallado ante posibles incidentes, son factores claves para resguardar la confianza de los usuarios y también cumplir con las exigencias de los organismos reguladores. 
 
-El presente repositorio presenta el diseño, despliegue y la documentación técnica de una solución híbrida de observabilidad integral y FinOps. Esta propuesta se crea con la finalidad de resolver la falta de visibilidad en tiempo real detectada luego de una falla crítica de nivel 1 en el sistema central de transacciones. 
+**Banco Cordillera** es una entidad financiera dedicada a la banca digital y al procesamiento ininterrumpido de Transferencias Electrónicas de Fondos (TEF) en modalidad 24/7. Al operar en un sector que exige garantizar la continuidad operativa, mantener bajos tiempos de respuesta en cada transacción y contar con trazabilidad detallada ante incidentes, la observabilidad constituye un requisito crítico tanto para resguardar la confianza de los clientes como para cumplir con las exigencias de los organismos reguladores.
+
+El presente repositorio presenta el diseño, despliegue y documentación técnica de una solución híbrida de **Observabilidad Integral y FinOps**, desarrollada para resolver la ceguera operativa detectada tras un incidente crítico de Nivel 1 en el sistema central de transacciones del banco.
 
 ---
 
-## 2. Planteamiento del problema
+## 2. Planteamiento del Problema
+
 ### Análisis del Post-Mortem (`post-mortem-eft.md`)
-El incidente que ocurrió en el Banco, se debió a que el sistema de transacciones experimentó una caída importante causada por problemas en su infraestructura base. El consumo excesivo de descriptores de archivos abiertos  (`process_fds_open`), el bloqueo en la gestión de hilos  (`process_theads`) y los retrasos al resolver consultas DNS avanzaron sin emitir avisos tempranos, desencadenando interrupciones generalizadas del servicio y múltiples errores HTTP 5xx. Como no existía monitreo integrado que vinculara el estado de la infraestructura, el rendimiento de la aplicación y los costos asociados, el equipo técnico recién detecto el problema luego de los reclamos de los usuarios por el fallo en las transferencias. 
+Durante el incidente registrado en **Banco Cordillera** (con una duración crítica de 8 minutos entre los minutos 3 y 11), el servicio transaccional sufrió una degradación severa originada en la infraestructura base: el retraso en la resolución DNS hacia el proveedor externo de autorizaciones (de $1\text{–}15\text{ ms}$ a $150\text{–}400\text{ ms}$) provocó reintentos sin límite que agotaron los descriptores de archivo abiertos (`process_fds_open`) y saturaron los hilos de ejecución (`process_threads`). Al no existir telemetría correlacionada entre infraestructura, aplicación y costos, los errores HTTP 5xx escalaron hasta el $35\%$ del tráfico y el equipo técnico recién detectó el problema en el minuto 7 tras los reclamos de los clientes.
 
 ### SLA y SLO Vulnerados
 | Nivel de Acuerdo / Objetivo | Compromiso Operativo (Rubro Banco) | Impacto Registrado en el Incidente |
 |---|---|---|
-| **SLA (Acuerdo de Nivel de Servicio)** | Disponibilidad continua de canales digitales y transferencias TEF comprometida con clientes y reguladores. | Incumplimiento contractual directo, gatillando multas regulatorias por indisponibilidad. |
-| **SLO 1 – Disponibilidad** | $\ge 99,0\%$ de peticiones exitosas (tasa máxima de error $\le 1,0\%$). | Caída abrupta de disponibilidad bajo el umbral mínimo; **1.800 transacciones fallidas** en la ventana del incidente. |
-| **SLO 2 – Latencia (P95)** | Percentil 95 de tiempo de respuesta $< 1,0\text{ segundo}$. | Degradación severa de tiempos de respuesta por saturación de hilos y esperas de red antes de los timeouts 5xx. |
-| **Impacto Económico Directo** | Mitigación de pérdidas operativas y reputacionales. | **USD 81.000** en transacciones detenidas (`1.800 × USD 45`) + **USD 8.000** en penalidades SLA − **USD 1.440** de recuperación = **USD 90.440 de pérdida neta por incidente** (**USD 271.320/año** proyectados a 3 incidentes anuales). |
+| **SLA (Acuerdo de Nivel de Servicio)** | Disponibilidad continua del servicio transaccional ($99,0\%$ mensual comprometido con clientes y reguladores). | Incumplimiento contractual directo, consumiendo el presupuesto de error mensual y gatillando multas regulatorias. |
+| **SLO 1 – Disponibilidad / Errores 5xx** | $\ge 99,0\%$ de peticiones exitosas (tasa máxima de error 5xx $\le 1,0\%$ por minuto). | Superado entre los minutos 3 y 13, alcanzando un pico de **$35\%$ de errores 5xx** y **1.800 transacciones no completadas**. |
+| **SLO 2 – Latencia (P95)** | Percentil 95 de tiempo de respuesta $\le 1,0\text{ segundo}$. | Superado; la mitad de las peticiones tardó entre **$2\text{ y }5\text{ segundos}$** en el punto máximo del incidente. |
+| **Impacto Económico Directo** | Mitigación de pérdidas operativas y contractuales. | **USD 81.000** por transacciones fallidas (`1.800 × USD 45`) + **USD 8.000** en penalidades SLA + **USD 1.440** en recuperación (`6 h × 4 personas × USD 60/h`) = **USD 90.440 de pérdida total por incidente** (**USD 271.320/año** proyectados a 3 incidentes anuales). |
 
 ---
 
-## 3. Objetivos de la observabilidad
-1. **Eliminar la ceguera de infraestructura:** Monitorear de forma frecuente (cada 15 s en Prometheus y 60 s en CloudWatch Agent) los recursos críticos del sistema operativo y procesos (`FDs`, hilos, CPU, RAM y disco) para anticipar cuellos de botella antes de que afecten al cliente.
+## 3. Objetivos de la Observabilidad
+
+1. **Eliminar la ceguera de infraestructura:** Monitorear en alta frecuencia (cada $15\text{ s}$ en Prometheus y $60\text{ s}$ en CloudWatch Agent) los recursos críticos del sistema operativo y procesos (`FDs`, hilos, CPU, RAM y disco) para anticipar cuellos de botella antes de que afecten al cliente.
 2. **Asegurar la trazabilidad transaccional End-to-End:** Centralizar los logs estructurados del core bancario en AWS CloudWatch Logs, extrayendo métricas personalizadas en tiempo real y disparando notificaciones automáticas vía Amazon SNS en menos de 1 minuto.
-3. **Establecer gobierno financiero:** Organizar la infraestructura en la nube mediante reglas claras de etiquetado (`tags`), monitorear dimensiones de gasto (`Tiempo`, `Service`, `Region`) e implementar alarmas presupuestarias preventivas que justifiquen técnicamente el retorno de inversión.
+3. **Establecer gobierno financiero (FinOps):** Categorizar la infraestructura cloud mediante una taxonomía estricta de etiquetas (`tags`), monitorear dimensiones de gasto (`Tiempo`, `Service`, `Region`) e implementar alarmas presupuestarias preventivas que justifiquen técnicamente el retorno de inversión.
 
 ---
 
-## 4 Desarrollo de la solución
+## 4. Desarrollo de la Solución
+
 ### 4.1 Arquitectura Integral Implementada
+
 ```text
 +-------------------------------------------------------------------+
 |               EC2: Cordillera-EFT (t3.small - us-east-1)          |
 |                                                                   |
 |  [Simulador Core Banco]                                           |
-|    |-- /metrics (9101) ----> [Prometheus :9090] ----> [Grafana]   |
+|    |-- /metrics (:8000) ---> [Prometheus :9090] ----> [Grafana]   |
 |    |-- sre_transactions.log -> [CloudWatch Agent]     (:3000)     |
 +--------------------------------------|----------------------------+
                                        |
@@ -69,30 +74,49 @@ El incidente que ocurrió en el Banco, se debió a que el sistema de transaccion
 +-------------------------------------------------------------------+
 
 ```
+Correlación entre Capas `(Infraestructura → Aplicación → Costos)` 
+De acuerdo con la causalidad demostrada en el post-mortem y la arquitectura del servicio, el incidente sigue una secuencia de propagación en tres niveles:
+1. Capa de Infraestructura (Señal temprana): El retraso en DNS dispara los reintentos internos, provocando un aumento abrupto en los descriptores de archivo abiertos `(process_fds_open)` y en la contención de hilos `(process_threads)` antes de que caiga el servicio.
+2. Capa de Aplicación y Negocio (Impacto al cliente): Al agotarse los recursos del proceso, la latencia P95 supera el umbral de $1,0\text{ s}$, la disponibilidad cae por debajo del $99\%$ y se generan ráfagas de errores HTTP 5xx registrados en `sre_transactions.log`.
+3. Capa de Costos (UnblendedCost): En un entorno elástico productivo, los reintentos masivos, el aumento de conexiones concurrentes y el volumen extra de ingesta de logs incrementan el consumo horario en servicios como `RDS`, `EC2` y `CloudWatch`. (Nota metodológica: Esta relación se sustenta como causalidad técnica de arquitectura y evidencia del post-mortem, dado que la serie de costos del laboratorio es histórica y no una facturación medida en vivo durante la simulación).
+
 ### 4.2 Métricas de Infraestructura y Consultas PromQL
 
-Se desplegó el stack contenedorizado mediante docker-compose.yml y prometheus.yml (ambos comentados línea por línea en la raíz del repositorio) con un intervalo de recolección (scrape_interval) de 15 segundos sobre el endpoint de telemetría del simulador (172.17.0.1:9101).
+Se desplegó el stack contenedorizado mediante `docker-compose.yml` y `prometheus.yml` (ambos comentados línea por línea en la raíz del repositorio) con un intervalo de recolección (`scrape_interval`) de **15 segundos** sobre el endpoint de telemetría del simulador (`http://localhost:8000/metrics`).
 
-Para aislar fallas críticas en infraestructura se construyeron 3 consultas PromQL optimizadas:
-1. Detección de agotamiento de descriptores de archivo (Ventana móvil de 5 minutos):
-```promql
-max by (rubro) (max_over_time(process_fds_open[5m]))
-```
-Propósito: Identificar el pico máximo de descriptores abiertos por rubro en los últimos 5 minutos, alertando fugas de sockets o archivos antes de alcanzar el límite del kernel (ulimit).
-2. Cálculo de latencia Percentil 95 (P95) por endpoint:
-```promql
-histogram_quantile(0.95, sum by (le, endpoint) (rate(http_request_duration_seconds_bucket[5m])))
-```
-Propósito: Agregar los buckets de histograma mediante rate() y sum by (le, endpoint) para evaluar con precisión si el 95 % de las transferencias cumple el SLO de < 1 s.
-3. Monitoreo de saturación de hilos de ejecución
-```promql
-max by (rubro) (process_threads)
-```
-Propósito: Detecta bloqueos o creación descontrolada de hilos en el proceso aplicativo antes de que degraden la CPU.
+Para aislar fallas críticas en infraestructura se construyeron **3 consultas PromQL optimizadas**:
+
+1. **Detección de agotamiento de descriptores de archivo (Ventana móvil de 5 minutos):**
+   ```promql
+   max by (rubro) (max_over_time(process_fds_open[5m]))
+   ```
+   *Propósito:* Identificar el pico máximo de descriptores abiertos por rubro en los últimos 5 minutos, alertando fugas de sockets o archivos antes de alcanzar el límite del kernel (`ulimit`).
+
+2. **Cálculo de latencia Percentil 95 (P95) por endpoint:**
+   ```promql
+   histogram_quantile(0.95, sum by (le, endpoint) (rate(http_request_duration_seconds_bucket[5m])))
+   ```
+   *Propósito:* Agregar los buckets de histograma mediante `rate()` y `sum by (le, endpoint)` para evaluar con precisión si el 95 % de las transferencias cumple el SLO de $\le 1,0\text{ s}$.
+
+3. **Monitoreo de saturación de hilos de ejecución:**
+   ```promql
+   max by (rubro) (process_threads)
+   ```
+   *Propósito:* Detectar bloqueos o creación descontrolada de hilos en el proceso aplicativo antes de que degraden la CPU.
+
+* **Evidencias de Prometheus (`evidencias/prometheus/`):**
+  * ![Targets Activos UP](evidencias/prometheus/01_targets.png)
+  * ![Ingesta de Series](evidencias/prometheus/02_ingesta.png)
+  * ![Consulta PromQL Descriptores de Archivo](evidencias/prometheus/03_promql_fds.png)
+  * ![Consulta PromQL Latencia P95](evidencias/prometheus/04_promql_latencia.png)
+  * ![Consulta PromQL Hilos](evidencias/prometheus/05_promql_hilos.png)
+
+---
 
 ### 4.3 Instrumentación, Logs y Trazabilidad End-to-End en AWS
-Documentación Técnica de agente.json (Amazon CloudWatch Agent)
-Debido a que el formato JSON estándar no permite comentarios en línea (# o //) sin invalidar su sintaxis, el archivo agente.json se mantiene puro en la raíz del repositorio y se documenta cada uno de sus bloques a continuación:
+
+#### Documentación Técnica de `agente.json` (Amazon CloudWatch Agent)
+Dado que el formato JSON estándar no admite comentarios en línea (`#` o `//`) sin invalidar su sintaxis, el archivo `agente.json` se mantiene puro en la raíz del repositorio y se documenta cada uno de sus bloques a continuación:
 
 | Bloque / Clave JSON | Configuración Aplicada | Lógica Técnica y Propósito SRE |
 | :--- | :--- | :--- |
@@ -101,20 +125,40 @@ Debido a que el formato JSON estándar no permite comentarios en línea (# o //)
 | `metrics.append_dimensions` | `"InstanceId": "${aws:InstanceId}"` | Inyecta dinámicamente el identificador único de la instancia EC2 (`i-0edae357e4bc0c963`) como dimensión, permitiendo filtrar y correlacionar el consumo de recursos por nodo específico. |
 | `metrics.metrics_collected.mem` | `"measurement": ["mem_used_percent"]`, `"metrics_collection_interval": 60` | Extrae el porcentaje real de memoria RAM utilizada en Ubuntu (métrica que AWS EC2 no expone por defecto a nivel de hipervisor), clave para detectar fugas de memoria o saturación antes de un *Out-Of-Memory*. |
 | `metrics.metrics_collected.disk` | `"measurement": ["used_percent"]`, `"metrics_collection_interval": 60`, `"resources": ["/"]` | Monitorea cada 60 segundos el porcentaje de ocupación del volumen raíz (`/`), previniendo caídas silenciosas por agotamiento de almacenamiento debido al crecimiento de los registros transaccionales. |
-| `logs.logs_collected.files.collect_list` | `"file_path": "/home/ubuntu/10_Evaluacion_Final_Transversal/sre_transactions.log"` | Apunta directamente al archivo JSON estructurado generado en tiempo real por el simulador del core bancario de Banco Cordillera, capturando cada evento mediante lectura continua (*tail*). |
+| `logs.logs_collected.files.collect_list` | `"file_path": "/home/ubuntu/10_Evaluacion_Final_Transversal/sre_transactions.log"` | Apunta directamente al archivo JSON estructurado generado en tiempo real por el simulador del core bancario de **Banco Cordillera**, capturando cada evento mediante lectura continua (*tail*). |
 | `log_group_name`, `log_stream_name` y `retention_in_days` | `"/sre-lab/transacciones"`, `"{instance_id}"`, `"retention_in_days": 7` | Centraliza los eventos en el grupo de registros `/sre-lab/transacciones` bajo el flujo identificado por el ID de la instancia con una política de retención de 7 días (optimizando costos FinOps de almacenamiento de logs) y habilitando el filtro métrico `errores-5xx-eft`. |
 
-### Secuencia de Trazabilidad del Incidente en CloudWatch y SNS
-Ante la simulación de falla `(--incidente)`, el pipeline procesa cada error en menos de un minuto siguiendo esta cadena verificada:
-1. **Origen del Log:** El simulador escribe eventos JSON con `"level": "ERROR"` y `"status_code": 500/503` en `sre_transactions.log` `(evidencias/trazabilidad/01.png)`.
-2. **Ingesta Centralizada:** El agente transmite las trazas en tiempo real al Log Group `/sre-lab/transacciones` (evidencias/trazabilidad/02.png).
-3. **Filtro Métrico** (errores-5xx-eft): Evalúa el patrón `{ $.level = "ERROR" }` y publica el conteo en la métrica personalizada `SRELab/Incidente` -> `EventosIncidente` (evidencias/trazabilidad/03.png).
-4. **Disparo de Alarma (alarma-errores-incidente-eft)**: Configurada con umbral `>= 12 errores/min` (equivalente al `1%` de error tolerable sobre `1.200 req/min`), transiciona de `OK` a `ALARM` (evidencias/trazabilidad/04.png.)
-5. **Notificación Inmediata:** Ejecuta la acción hacia el tópico SNS `Alertas-Criticas-SRE`, entregando el correo de alerta al ingeniero de guardia (evidencias/trazabilidad/05.png).
-6. **Dashboard Unificado AWS CloudWatch:** Consolida en un único tablero ejecutivo las métricas de host `(SRELab/EC2)`, errores de aplicación `(SRELab/Incidente)`, estado de alarmas y consultas en vivo de Logs Insights (evidencias/trazabilidad/06.png).
+#### Secuencia de Trazabilidad del Incidente en CloudWatch y SNS
+Ante la simulación de falla (`--incidente`), el pipeline procesa cada error en menos de un minuto siguiendo esta secuencia verificada en `evidencias/trazabilidad/`:
+
+1. **Evento JSON en el Log Stream (`01.png`):** Registro estructurado con `"level": "ERROR"`, `"endpoint": "/api/login"`, `"status_code": 500` y `"rubro": "Banco"` ingestado desde `sre_transactions.log`.
+   ![Evento JSON en Log Stream](evidencias/trazabilidad/01.png)
+2. **Grupo de Registros Centralizado (`02.png`):** Log Group `/sre-lab/transacciones` con retención de 1 semana y flujo activo `i-0edae357e4bc0c963`.
+   ![Log Group Centralizado](evidencias/trazabilidad/02.png)
+3. **Filtro Métrico (`03.png`):** Regla `errores-5xx-eft` con patrón `{ $.level = "ERROR" }` que publica el conteo en la métrica personalizada `SRELab/Incidente` $\rightarrow$ `EventosIncidente`.
+   ![Filtro Métrico CloudWatch](evidencias/trazabilidad/03.png)
+4. **Disparo de Alarma (`04.png`):** Alarma `alarma-errores-incidente-eft` configurada con umbral `EventosIncidente >= 12` en `1 minuto` (umbral de referencia correspondiente al $1\%$ de error tolerable sobre un tráfico nominal de $1.200\text{ req/min}$), transicionando de `OK` a `En modo alarma` al alcanzar 33 eventos/min.
+   ![Disparo de Alarma CloudWatch](evidencias/trazabilidad/04.png)
+5. **Historial de Ejecución y Acción SNS (`05.png`):** Registro de auditoría que confirma la transición de estado y la ejecución exitosa de la acción hacia el tópico `arn:aws:sns:us-east-1:...:Alertas-Criticas-SRE`.
+   ![Historial de Transiciones Alarma](evidencias/trazabilidad/05.png)
+6. **Notificación Entregada al Soporte (`06.png`):** Correo electrónico recibido desde `AWS Notifications` detallando la superación del umbral y el enlace directo a la alarma.
+   ![Correo SNS Recibido](evidencias/trazabilidad/06.png)
+
+#### Dashboard Unificado en AWS CloudWatch (`evidencias/dashboards/Unificado.png`)
+Se implementó el tablero ejecutivo **`Unificado-BancoCordillera`**, compuesto por **4 widgets heterogéneos** que centralizan la telemetría del incidente:
+
+* **Tabla de Logs Insights (`Errores por minuto - /sre-lab/transacciones`):** Lista en tiempo real los eventos con `level = ERROR`, mostrando `@timestamp`, `endpoint`, `status_code` (`500`, `502`, `503`) y `duration_ms` (milisegundos).
+* **Gráfico de Serie Temporal (`EventosIncidente`):** Muestra el conteo por minuto de errores extraídos desde el filtro métrico en el namespace `SRELab/Incidente` (unidad: conteo de eventos/minuto).
+* **Gráfico Multivariable de Negocio (`SRELab/BusinessAPI`):** Correlaciona simultáneamente `ApiLatency` (ms), `ApiErrors` (conteo) y `ApiAvailability` (%) durante la ventana del incidente.
+* **Widget de Estado de Alarma (`Estado alarma - errores incidente`):** Visualiza en tiempo real el semáforo operativo de `alarma-errores-incidente-eft`.
+
+![Dashboard Unificado AWS CloudWatch](evidencias/dashboards/Unificado.png)
+
+---
 
 ### 4.4 Estrategia FinOps y Relación Costo-Beneficio
-* **Taxonomía de etiquetado `(tags)`:** Se etiquetaron todos los recursos desplegados `(EC2, Security groups, SNS Topic y CloudWatch Alarms)` bajo el estándar corporativo:
+
+* **Taxonomía de Etiquetado (`Tags`):** Todos los recursos desplegados (`EC2`, `Security Group`, `Log Group`, `SNS Topic` y `CloudWatch Alarms`) fueron etiquetados bajo el estándar corporativo (respaldado en `evidencias/gobernanza/`):
 
 | Clave (Key) | Valor (Value) | Propósito FinOps / Operacional |
 | :--- | :--- | :--- |
@@ -124,26 +168,65 @@ Ante la simulación de falla `(--incidente)`, el pipeline procesa cada error en 
 | `Owner` | `Solange Milla` | Asigna responsabilidad operativa y trazabilidad directa sobre los recursos. |
 
 * **Costo del Entorno vs. Pérdidas Evitadas:**
-  * **Costo mensual estimado del entorno de observabilidad:** `USD 23,50 / mes` (`USD 282,00 / año`), compuesto por instancia EC2 `t3.small` 24/7 (`USD 15,18`), CloudWatch Logs con retención de 7 días (`USD 2,70`), métricas personalizadas y dashboards (`USD 5,30`) y alarmas/SNS (`USD 0,32`) según precios públicos de `us-east-1`.
-  * **Pérdidas evitables del Post-Mortem:** `USD 90.440` por incidente (`USD 271.320 / año` considerando 3 incidentes anuales).
-  * **Relación Beneficio-Costo:** `962 : 1` (la solución se financia completamente evitando apenas el `0,1 %` de un único incidente).
-    
-* **Control Presupuestario (`alarma-costo-eft`):** Sobre la telemetría histórica de `FinOpsLab/Costos` (donde Banco Cordillera registra `USD 9,02` en 13 días: `USD 7,23` en Producción y `USD 1,79` en Desarrollo), se configuró una alarma preventiva sobre el servicio de mayor consumo (**RDS Producción**, presupuesto de referencia `USD 860,77 / mes` o `USD 28,69 / día`) con umbral horario de `1,60 USD/h` (por encima de `Media + 3σ = 1,498 USD/h`) para interceptar desviaciones desde la primera hora.
-* **Optimización Propuesta:** Apagado programado (*Instance Scheduler*) del entorno de Desarrollo fuera de horario laboral (reduciendo su operación en `67,4 %`), generando un ahorro estimado del `50 %` sobre el gasto de Desarrollo (`~USD 35–45 / mes` en entorno productivo real).
+  * **Costo mensual estimado del entorno de observabilidad:** **USD 23,50 / mes** (**USD 282,00 / año**), compuesto por instancia EC2 `t3.small` 24/7 (`USD 15,18`), CloudWatch Logs con retención de 7 días (`USD 2,70`), métricas personalizadas y dashboards (`USD 5,30`) y alarmas/SNS (`USD 0,32`) según precios públicos de `us-east-1`.
+  * **Pérdidas evitables del Post-Mortem:** **USD 90.440** por incidente (**USD 271.320 / año** considerando 3 incidentes anuales).
+  * **Relación Beneficio-Costo Proyectada:** **962 : 1** (`USD 271.320 / USD 282`), bajo el supuesto operativo de que la alerta temprana en el primer minuto permite contener el incidente antes de que escale al colapso de 1.800 transacciones por evento.
+
+* **Control Presupuestario (`alarma-costo-eft`):** A partir de la telemetría real extraída de CloudWatch (`FinOpsLab/Costos` / `UnblendedCost`, estadística `Sum` horaria) durante los últimos 13 días, el rubro **Banco** registra un gasto acumulado de **USD 9,02** (**USD 7,23** en Producción y **USD 1,79** en Desarrollo). Dentro de Producción, el servicio de mayor consumo es **RDS** (**USD 2,93** acumulados en la muestra, con una tasa media de **`1,466 USD/h`**, un máximo observado de **`1,477 USD/h`** y una cota estadística `Media + 3σ` de **`1,498 USD/h`**).
+  * Siguiendo la referencia del análisis horario, se configuró en CloudWatch la alarma `alarma-costo-eft` sobre **RDS Producción** con período de **1 hora (`3.600 s`)**, estadística `Sum` y un umbral definido en **`1,60 USD/h`** (criterio técnico ubicado por encima del máximo observado de `1,477 USD/h` y de `Media + 3σ = 1,498 USD/h`). *(Nota metodológica: Si se configurara una alarma de cierre presupuestario diario con período de `86.400 s`, el umbral debería definirse dividiendo el presupuesto mensual objetivo asignado entre 30 días).*
+
+* **Detección de Anomalía Histórica en Desarrollo (`evidencias/costos/Anomalia_desarrollo.png`):** Al inspeccionar la serie horaria de `UnblendedCost` para la dimensión `Environment = Desarrollo` y `Service = EC2` durante los 13 días de muestra (`USD 0,54` acumulados, con `Media/h = 0,272 USD/h` y `Media + 3σ = 0,319 USD/h`), se identificaron dos comportamientos clave:
+  1. **Ciclicidad operativa:** El consumo sigue un patrón de horario hábil de lunes a viernes (descendiendo a ~`0,05 USD/h` en noches y fines de semana como el tramo `28/11–30/11`), lo que fundamenta la aplicación de políticas de apagado programado.
+  2. **Pico anómalo el `27/11` (`1,14 USD/h`):** La gráfica evidencia un salto abrupto de casi **4 veces** sobre su media horaria normal (`1,14 USD/h` frente a `0,272 USD/h`), motivando la creación de una alarma secundaria de control sobre Desarrollo (`FinOps-Banco-Desarrollo-EC2`) para evitar que recursos de prueba permanezcan activos sin supervisión.
+
+* **Optimización Propuesta:** Mediante la segmentación por etiquetas (`Environment = Desarrollo`), se propone aplicar apagado programado (*Instance Scheduler*) fuera de horario laboral (reduciendo la operación mensual de `730 h` a `238 h`, es decir, `492 h` menos o un **`67,4 %`** de reducción de tiempo de cómputo). Dado que la muestra del laboratorio registra `USD 1,79` en Desarrollo durante 13 días, la estimación de ahorro de **`~USD 35–45/mes`** se presenta exclusivamente como un **escenario hipotético proyectado** (bajo el supuesto de un entorno productivo continuo donde Desarrollo represente un gasto base de `USD 70–90/mes`), sin constituir facturación real de AWS.
+
+* **Evidencias FinOps (`evidencias/costos/`):**
+  * ![Resumen Inyector FinOps](evidencias/costos/Resumen_inyector.png)
+  * ![Anomalía en Desarrollo EC2](evidencias/costos/Anomalia_desarrollo.png)
+  * ![Alarma Presupuestaria FinOps](evidencias/costos/Alarma_costos.png)
 
 > *Nota:* El desglose financiero completo, las dimensiones de costo y las limitaciones académicas del rol `LabRole` se detallan en [`justificacion-arquitectura.md`](justificacion-arquitectura.md).
 
-### 4.5 Dashboards implementados y evidencias dinámicas
+---
+
+### 4.5 Dashboards Implementados y Evidencias Dinámicas
+
 Se diseñaron **3 dashboards especializados en Grafana** con al menos 3 paneles de distinto tipo cada uno, unidades explícitas y semaforización basada en los SLO:
 
 | Dashboard | Audiencia y Enfoque | Paneles y Semaforización | Evidencia Dinámica (Video / GIF) |
 | :--- | :--- | :--- | :--- |
-| **1. Infraestructura** | Ingeniería SRE (técnico) | Uso de CPU, Memoria RAM (`mem_used_percent`), Disco (`/`), Descriptores de Archivo abiertos (FDs), Hilos de proceso y Latencia P95 con umbrales en verde (`< 0,5 s`), amarillo (`0,5–1,0 s`) y rojo (`> 1,0 s`). | Ver demostración en `evidencias/dashboards/` |
-| **2. Negocio y Alertas SLO** | Gerencia de Operaciones y SRE | Disponibilidad porcentual en tiempo real (rojo `< 99%`), tasa de peticiones por segundo (RPS), errores HTTP `5xx` y estado de la regla de alerta `Alerta-SLO-5xx-Banco` pasando a `Firing`. | Ver demostración en `evidencias/dashboards/` |
-| **3. Costos y Pérdidas (FinOps)** | Dirección Ejecutiva y Finanzas | Gasto acumulado por ambiente (`Produccion` vs. `Desarrollo`), desglose horario por servicio (`RDS`, `EC2`, `Lambda`, `APIGateway`), impacto económico proyectado del incidente y comparación frente al costo de observabilidad. | Ver demostración en `evidencias/dashboards/` |
+| **1. Infraestructura** | Ingeniería SRE (técnico) | Uso de CPU (`%`), Memoria RAM (`mem_used_percent`, `%`), Descriptores de Archivo abiertos (`FDs`, conteo) y Latencia P95 (`s`) con umbrales en verde (`< 0,5 s`), amarillo (`0,5–1,0 s`) y rojo (`> 1,0 s`). | [Ver evidencias en `evidencias/dashboards/`](evidencias/dashboards/) |
+| **2. Negocio y Alertas SLO** | Gerencia de Operaciones y SRE | Disponibilidad porcentual en tiempo real (rojo `< 99%`), tasa de error HTTP `5xx` (`%`), transacciones TEF por estado y regla de alerta `Alerta-SLO-5xx-Banco` pasando a `Firing`. | [Ver evidencias en `evidencias/dashboards/`](evidencias/dashboards/) |
+| **3. Costos y Pérdidas (FinOps)** | Dirección Ejecutiva y Finanzas | Gasto acumulado por ambiente (`Produccion` vs. `Desarrollo`, `USD`), desglose horario por servicio (`RDS`, `EC2`, `Lambda`, `APIGateway`), mermas TEF proyectadas y comparación frente al costo de observabilidad. | [Ver evidencias en `evidencias/dashboards/`](evidencias/dashboards/) |
 
-### 6 Conclusiones
-La implementación de esta arquitectura híbrida demuestra que combinar la recolección de alta frecuencia de Prometheus y Grafana con la centralización de logs, métricas personalizadas y alertas desacopladas de AWS CloudWatch y SNS permite resolver la falta de visibilidad durante fallas críticas. Al vincular en tiempo real el comportamiento de la infraestructura con el rendimiento del negocio y el consumo en la nube, **Banco Cordillera** pasa de una gestión reactiva con pérdidas de  `USD  90.440 ` por cada caída para operar bajo un modelo preventivo capaz de detectar anomalías en su primer minuto y proteger  `USD 271.320 ` anuales con una inversión operativa de apenas  `USD 23,50 ` al mes.
+---
+
+## 5. Estructura del Repositorio
+
+```text
+ADY1103-EFT-Milla/
+├── evidencias/
+│   ├── alertas/                       # Configuración de alarmas CloudWatch y Grafana Alerting
+│   ├── costos/                        # Resumen del inyector, anomalía en Desarrollo y alarma-costo-eft
+│   ├── dashboards/                    # Videos de los 3 dashboards + Unificado.png de CloudWatch
+│   ├── gobernanza/                    # Etiquetado (Tags) en EC2, Security Group, Log Group, SNS y Alarma
+│   ├── prometheus/                    # Capturas de targets (01) y consultas PromQL (02 a 05)
+│   └── trazabilidad/                  # Secuencia 01.png a 06.png (Log -> Filtro -> Alarma -> Historial -> SNS)
+├── .gitignore                         # Exclusión de llaves privadas (.pem), logs y borradores
+├── agente.json                        # Configuración del Amazon CloudWatch Agent
+├── docker-compose.yml                 # Orquestación de Prometheus y Grafana (comentado línea a línea)
+├── justificacion-arquitectura.md      # Justificación arquitectónica, umbrales y análisis FinOps
+├── post-mortem-eft.md                 # Documento Post-Mortem del caso Banco Cordillera
+├── prometheus.yml                     # Configuración de scrape y targets (comentado línea a línea)
+└── README.md                          # Informe técnico ejecutivo 
+```
+
+---
+
+## 6. Conclusiones
+
+La implementación de esta arquitectura híbrida demuestra que combinar la recolección de alta frecuencia de **Prometheus y Grafana** con la centralización de logs, métricas personalizadas y alertas desacopladas de **AWS CloudWatch y SNS** permite resolver la falta de visibilidad durante fallas críticas. Al vincular en tiempo real el comportamiento de la infraestructura con el rendimiento del negocio y el consumo en la nube, **Banco Cordillera** pasa de una gestión reactiva con pérdidas de **USD 90.440** por cada caída a operar bajo un modelo preventivo capaz de detectar anomalías en su primer minuto y proteger **USD 271.320** anuales con una inversión operativa de apenas **USD 23,50** al mes.
 
 
 
