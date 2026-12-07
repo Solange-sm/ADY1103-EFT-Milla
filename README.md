@@ -29,12 +29,15 @@ El presente repositorio presenta el diseño, despliegue y documentación técnic
 Durante el incidente registrado en **Banco Cordillera** (con una duración crítica de 8 minutos entre los minutos 3 y 11), el servicio transaccional sufrió una degradación severa originada en la infraestructura base: el retraso en la resolución DNS hacia el proveedor externo de autorizaciones (de $1\text{–}15\text{ ms}$ a $150\text{–}400\text{ ms}$) provocó reintentos sin límite que agotaron los descriptores de archivo abiertos (`process_fds_open`) y saturaron los hilos de ejecución (`process_threads`). Al no existir telemetría correlacionada entre infraestructura, aplicación y costos, los errores HTTP 5xx escalaron hasta el $35\%$ del tráfico y el equipo técnico recién detectó el problema en el minuto 7 tras los reclamos de los clientes.
 
 ### SLA y SLO Vulnerados
+
 | Nivel de Acuerdo / Objetivo | Compromiso Operativo (Rubro Banco) | Impacto Registrado en el Incidente |
-|---|---|---|
-| **SLA (Acuerdo de Nivel de Servicio)** | Disponibilidad continua del servicio transaccional ($99,0\%$ mensual comprometido con clientes y reguladores). | Incumplimiento contractual directo, consumiendo el presupuesto de error mensual y gatillando multas regulatorias. |
-| **SLO 1 – Disponibilidad / Errores 5xx** | $\ge 99,0\%$ de peticiones exitosas (tasa máxima de error 5xx $\le 1,0\%$ por minuto). | Superado entre los minutos 3 y 13, alcanzando un pico de **$35\%$ de errores 5xx** y **1.800 transacciones no completadas**. |
-| **SLO 2 – Latencia (P95)** | Percentil 95 de tiempo de respuesta $\le 1,0\text{ segundo}$. | Superado; la mitad de las peticiones tardó entre **$2\text{ y }5\text{ segundos}$** en el punto máximo del incidente. |
+| :--- | :--- | :--- |
+| **SLA (Acuerdo de Nivel de Servicio)** | Disponibilidad continua del servicio transaccional (`99,0 %` mensual comprometido con clientes y reguladores). | Incumplimiento contractual directo, consumiendo el presupuesto de error mensual y gatillando multas regulatorias. |
+| **SLO 1 – Disponibilidad / Errores 5xx** | `≥ 99,0 %` de peticiones exitosas (tasa máxima de error 5xx `≤ 1,0 %` por minuto). | Superado entre los minutos 3 y 13, alcanzando un pico de `35 %` de **errores 5xx** y **1.800 transacciones no completadas**. |
+| **SLO 2 – Latencia (P95)** | Percentil 95 de tiempo de respuesta `≤ 1,0 segundo`. | Superado; la mitad de las peticiones tardó entre 2 y 5 segundos en el punto máximo del incidente. |
 | **Impacto Económico Directo** | Mitigación de pérdidas operativas y contractuales. | **USD 81.000** por transacciones fallidas (`1.800 × USD 45`) + **USD 8.000** en penalidades SLA + **USD 1.440** en recuperación (`6 h × 4 personas × USD 60/h`) = **USD 90.440 de pérdida total por incidente** (**USD 271.320/año** proyectados a 3 incidentes anuales). |
+
+> **Continuidad con la EP1 (Plan de Madurez):** En la Evaluación Parcial 1, **Banco Cordillera** operaba bajo acuerdos transitorios de estabilización (**SLO de disponibilidad 97 % / SLA 95 %** y latencia **< 1,5 s**) debido a la crisis inicial del día 21. Tras ejecutar el plan de mejora continua proyectado en dicha evaluación, la plataforma de transferencias TEF opera ahora bajo los **SLO objetivo de madurez bancaria: Disponibilidad ≥ 99 % (tasa máxima de error ≤ 1 %) y Latencia P95 < 1,0 s**.
 
 ---
 
