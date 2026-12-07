@@ -1,3 +1,4 @@
+
 # ADY1103-EFT: Observabilidad integral y FinOps en Banco Cordillera 
 **Autora** Solange Milla
 **Asignatura:** ADY1103 - Monitoreo y Observabilidad.
@@ -140,4 +141,10 @@ Se diseñaron **3 dashboards especializados en Grafana** con al menos 3 paneles 
 | **1. Infraestructura** | Ingeniería SRE (técnico) | Uso de CPU, Memoria RAM (`mem_used_percent`), Disco (`/`), Descriptores de Archivo abiertos (FDs), Hilos de proceso y Latencia P95 con umbrales en verde (`< 0,5 s`), amarillo (`0,5–1,0 s`) y rojo (`> 1,0 s`). | Ver demostración en `evidencias/dashboards/` |
 | **2. Negocio y Alertas SLO** | Gerencia de Operaciones y SRE | Disponibilidad porcentual en tiempo real (rojo `< 99%`), tasa de peticiones por segundo (RPS), errores HTTP `5xx` y estado de la regla de alerta `Alerta-SLO-5xx-Banco` pasando a `Firing`. | Ver demostración en `evidencias/dashboards/` |
 | **3. Costos y Pérdidas (FinOps)** | Dirección Ejecutiva y Finanzas | Gasto acumulado por ambiente (`Produccion` vs. `Desarrollo`), desglose horario por servicio (`RDS`, `EC2`, `Lambda`, `APIGateway`), impacto económico proyectado del incidente y comparación frente al costo de observabilidad. | Ver demostración en `evidencias/dashboards/` |
+
+### 6 Conclusiones
+La implementación de esta arquitectura híbrida demuestra que combinar la recolección de alta frecuencia de Prometheus y Grafana con la centralización de logs, métricas personalizadas y alertas desacopladas de AWS CloudWatch y SNS permite resolver la falta de visibilidad durante fallas críticas. Al vincular en tiempo real el comportamiento de la infraestructura con el rendimiento del negocio y el consumo en la nube, **Banco Cordillera** pasa de una gestión reactiva con pérdidas de  `USD  90.440 ` por cada caída para operar bajo un modelo preventivo capaz de detectar anomalías en su primer minuto y proteger  `USD 271.320 ` anuales con una inversión operativa de apenas  `USD 23,50 ` al mes.
+
+
+
 
