@@ -195,8 +195,6 @@ Se implementó el tablero ejecutivo **`Unificado-BancoCordillera`**, compuesto p
 
 ### 4.5 Dashboards Implementados y Evidencias Dinámicas
 
-Se diseñaron **3 dashboards especializados en Grafana** con al menos 3 paneles de distinto tipo cada uno, unidades explícitas y semaforización basada en los SLO:
-
 Se diseñaron **3 dashboards especializados en Grafana** (más el tablero unificado en AWS CloudWatch), cada uno con al menos 3 paneles heterogéneos, unidades explícitas y semaforización dinámica frente al incidente simulado:
 
 | Dashboard | Audiencia y Enfoque | Paneles y Semaforización Observada en Ejecución | Evidencia Dinámica |
